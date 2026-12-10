@@ -9,8 +9,7 @@ on:
       - main
 
 env:
-  AWS_REGION: ${{ vars.AWS_REGION || 'ap-southeast-2' }}
-  ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY || 'vprofileappimg' }}
+  ECR_PUBLIC_REPOSITORY: ${{ vars.ECR_PUBLIC_REPOSITORY || 'ecrdemo-profile' }}
   HELM_REPO_NAME: ${{ vars.HELM_REPO_NAME }}
   SONAR_HOST_URL: ${{ vars.SONAR_HOST_URL }}
 
@@ -66,8 +65,10 @@ jobs:
 
   docker-build-push:
     if: github.event_name == 'push'
-    name: Build Docker image and push to ECR
+    name: Build Docker image and push to ECR Public
     runs-on: ubuntu-latest
+    env:
+      AWS_REGION: us-east-1
     outputs:
       ecr_registry: ${{ steps.image.outputs.ecr_registry }}
       ecr_image: ${{ steps.image.outputs.ecr_image }}
@@ -79,20 +80,39 @@ jobs:
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          aws-region: ${{ env.AWS_REGION }}
+          aws-region: us-east-1
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
 
-      - name: Authenticate to ECR and resolve image
+      - name: Authenticate to ECR Public and resolve image
         id: image
         run: |
           set -euo pipefail
-          ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
-          ECR_REGISTRY="${ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com"
-          IMAGE_TAG="${GITHUB_SHA::7}"
-          IMAGE_NAME="${ECR_REGISTRY}/${ECR_REPOSITORY}"
 
-          aws ecr get-login-password --region "${AWS_REGION}" | docker login --username AWS --password-stdin "${ECR_REGISTRY}"
+          if aws ecr-public describe-repositories \
+            --region "${AWS_REGION}" \
+            --repository-names "${ECR_PUBLIC_REPOSITORY}" >/dev/null 2>&1; then
+            echo "ECR Public repository ${ECR_PUBLIC_REPOSITORY} already exists."
+          else
+            aws ecr-public create-repository \
+              --region "${AWS_REGION}" \
+              --repository-name "${ECR_PUBLIC_REPOSITORY}"
+          fi
+
+          ECR_REGISTRY=$(aws ecr-public describe-registries \
+            --region "${AWS_REGION}" \
+            --query 'registries[0].registryUri' \
+            --output text)
+          if [[ -z "${ECR_REGISTRY}" || "${ECR_REGISTRY}" == "None" ]]; then
+            echo "No Amazon ECR Public registry is available for this AWS account." >&2
+            exit 1
+          fi
+
+          IMAGE_TAG="${GITHUB_SHA::7}"
+          IMAGE_NAME="${ECR_REGISTRY}/${ECR_PUBLIC_REPOSITORY}"
+
+          aws ecr-public get-login-password --region "${AWS_REGION}" \
+            | docker login --username AWS --password-stdin public.ecr.aws
 
           {
             echo "ecr_registry=${ECR_REGISTRY}"

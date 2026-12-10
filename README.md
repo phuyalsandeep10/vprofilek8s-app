@@ -1,10 +1,10 @@
-# ##VProfile Application
+# VProfile Application
 
 VProfile is a Java Spring MVC web application packaged as a WAR and deployed to
 Apache Tomcat. It includes account management and integrations for MySQL,
 RabbitMQ, Memcached, and Elasticsearch.
 
-# Technology stack
+## Technology stack
 
 - Java 21 runtime (the Maven compiler source and target are currently Java 17)
 - Maven and WAR packaging
@@ -66,10 +66,10 @@ The workflow is defined in [`.github/workflows/ci.yml`](.github/workflows/ci.yml
 - Pushes to feature branches do not trigger this workflow.
 - Pull requests targeting `main` build and test the Maven project, generate a
   Checkstyle report, run a SonarQube scan, and check the SonarQube quality gate.
-- Pushes to `main` build the Docker image, push it to Amazon ECR with a
-  seven-character commit SHA tag and a `latest` tag, and update
-  `app.image` and `app.tag` in `helm/vprofile/values.yaml` in the Helm
-  repository.
+- Pushes to `main` build the Docker image, push it to Amazon ECR Public with a
+  seven-character commit SHA tag and a `latest` tag, and update `app.image` and
+  `app.tag` in `helm/vprofile/values.yaml` in the Helm repository. The image is
+  publicly pullable.
 
 Configure these GitHub Actions secrets:
 
@@ -81,10 +81,22 @@ Configure these GitHub Actions secrets:
 
 Configure these GitHub Actions variables:
 
-- `AWS_REGION` — for example, `ap-southeast-1`
-- `ECR_REPOSITORY` — for example, `vprofileappimg`
+- `ECR_PUBLIC_REPOSITORY` — public repository name; defaults to `ecrdemo-profile`
 - `HELM_REPO_NAME` — the Helm repository name
 - `SONAR_HOST_URL` — the URL of the self-hosted SonarQube server
+
+The workflow creates the public repository (default name `ecrdemo-profile`) in
+Amazon ECR Public in `us-east-1` if it does not exist. The AWS identity used by
+GitHub Actions needs these IAM permissions:
+
+- Describe: `ecr-public:DescribeRegistries`, `ecr-public:DescribeRepositories`
+- Create: `ecr-public:CreateRepository`
+- Authenticate: `ecr-public:GetAuthorizationToken`, `sts:GetServiceBearerToken`
+- Push: `ecr-public:BatchCheckLayerAvailability`,
+  `ecr-public:InitiateLayerUpload`, `ecr-public:UploadLayerPart`,
+  `ecr-public:CompleteLayerUpload`, `ecr-public:PutImage`
+
+AWS organization policies can still restrict these actions.
 
 To block merging when the SonarQube quality gate fails, configure the
 repository's `main` branch protection rules to require the
