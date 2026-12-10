@@ -69,9 +69,9 @@ jobs:
     name: Build Docker image and push to ECR
     runs-on: ubuntu-latest
     outputs:
-      ecr_registry: ${{ steps.set-outputs.outputs.ecr_registry }}
-      ecr_image: ${{ steps.set-outputs.outputs.ecr_image }}
-      image_tag: ${{ steps.set-outputs.outputs.image_tag }}
+      ecr_registry: ${{ steps.image.outputs.ecr_registry }}
+      ecr_image: ${{ steps.image.outputs.ecr_image }}
+      image_tag: ${{ steps.image.outputs.image_tag }}
     steps:
       - name: Checkout source
         uses: actions/checkout@v6
@@ -83,8 +83,8 @@ jobs:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
 
-      - name: Build and push Docker images
-        id: set-outputs
+      - name: Authenticate to ECR and resolve image
+        id: image
         run: |
           set -euo pipefail
           ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
@@ -92,21 +92,28 @@ jobs:
           IMAGE_TAG="${GITHUB_SHA::7}"
           IMAGE_NAME="${ECR_REGISTRY}/${ECR_REPOSITORY}"
 
-          docker build \
-            --file Docker-files/app/multistage/Dockerfile \
-            --tag "${IMAGE_NAME}:${IMAGE_TAG}" \
-            --tag "${IMAGE_NAME}:latest" \
-            .
-
           aws ecr get-login-password --region "${AWS_REGION}" | docker login --username AWS --password-stdin "${ECR_REGISTRY}"
-          docker push "${IMAGE_NAME}:${IMAGE_TAG}"
-          docker push "${IMAGE_NAME}:latest"
 
           {
             echo "ecr_registry=${ECR_REGISTRY}"
             echo "ecr_image=${IMAGE_NAME}"
             echo "image_tag=${IMAGE_TAG}"
           } >> "$GITHUB_OUTPUT"
+
+      - name: Build and push Docker images
+        env:
+          ECR_IMAGE: ${{ steps.image.outputs.ecr_image }}
+          IMAGE_TAG: ${{ steps.image.outputs.image_tag }}
+        run: |
+          set -euo pipefail
+          docker build \
+            --file Docker-files/app/multistage/Dockerfile \
+            --tag "${ECR_IMAGE}:${IMAGE_TAG}" \
+            --tag "${ECR_IMAGE}:latest" \
+            .
+
+          docker push "${ECR_IMAGE}:${IMAGE_TAG}"
+          docker push "${ECR_IMAGE}:latest"
 
   update-helm:
     if: github.event_name == 'push'
