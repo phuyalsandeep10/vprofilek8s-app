@@ -1,4 +1,4 @@
-# VProfile Application
+# ##VProfile Application
 
 VProfile is a Java Spring MVC web application packaged as a WAR and deployed to
 Apache Tomcat. It includes account management and integrations for MySQL,
