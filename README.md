@@ -1,11 +1,11 @@
-# ##VProfile Application
+# ##VProfile Applications
 
 VProfile is a Java Spring MVC web application packaged as a WAR and deployed to
 Apache Tomcat. It includes account management and integrations for MySQL,
 RabbitMQ, Memcached, and Elasticsearch.
 
 # Technology stack
-##
+
 - Java 21 runtime (the Maven compiler source and target are currently Java 17)
 - Maven and WAR packaging
 - Apache Tomcat 10
